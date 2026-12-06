@@ -118,6 +118,10 @@ footer{text-align:center;padding:16px;color:#a0aec0;font-size:.8rem;line-height:
 .photo-row .result-unit{white-space:nowrap}
 #photo-add-msg{color:#276749;font-size:.85rem}
 .btn-record:disabled{opacity:.6;cursor:default;transform:none;box-shadow:none}
+.backup-box{text-align:center;padding:12px;font-size:.8rem;color:#a0aec0}
+.btn-backup{display:inline-block;margin:8px 4px 0;padding:6px 14px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;color:#718096;font-size:.8rem;cursor:pointer;font-family:inherit}
+.btn-backup:hover{border-color:#667eea;color:#667eea}
+.backup-note{font-size:.7rem;margin-top:6px}
 @keyframes confettiFall{0%{transform:translateY(-20px) rotate(0deg) translateX(0);opacity:1}30%{transform:translateY(30vh) rotate(200deg) translateX(15px)}60%{transform:translateY(60vh) rotate(400deg) translateX(-15px)}100%{transform:translateY(110vh) rotate(720deg) translateX(0);opacity:0}}
 </style>
 </head>
@@ -265,6 +269,14 @@ footer{text-align:center;padding:16px;color:#a0aec0;font-size:.8rem;line-height:
       <span>❌ 未達成</span>
       <span>⬜ 記録なし</span>
     </div>
+  </div>
+
+<!-- 記録の引っ越し（目立たせない） -->
+  <div class="backup-box">
+    <div>📦 記録の引っ越し</div>
+    <button class="btn-backup" onclick="exportRecords()">記録を書き出す</button>
+    <label class="btn-backup">記録を読み込む<input type="file" accept=".json,application/json" onchange="importRecords(this)" style="display:none"></label>
+    <div class="backup-note">基本情報・食事記録・カレンダーを1つのファイルに。<br>※合言葉と写真は入りません</div>
   </div>
 
 <footer>
@@ -716,6 +728,76 @@ function photoMsg(text, isErr){
 function initPhoto(){
   const saved = localStorage.getItem('dm_photo_pass');
   if(saved) document.getElementById('photo-pass').value = saved;
+}
+
+// ===== 記録の引っ越し（書き出し・読み込み） =====
+// 対象は名前が dm_ で始まる記録だけ。合言葉（dm_photo_pass）は入れない・上書きしない
+const BACKUP_APP = 'diet-log';
+const BACKUP_SKIP = ['dm_photo_pass'];
+function isBackupKey(k){ return k.startsWith('dm_') && !BACKUP_SKIP.includes(k); }
+
+function buildBackup(){
+  const data = {};
+  for(let i=0;i<localStorage.length;i++){
+    const k = localStorage.key(i);
+    if(isBackupKey(k)) data[k] = localStorage.getItem(k);
+  }
+  return JSON.stringify({app:BACKUP_APP, version:1, exported_at:new Date().toISOString(), data}, null, 1);
+}
+
+async function exportRecords(){
+  const name = 'diet-record-' + TODAY.replace(/-/g,'') + '.json';
+  const file = new File([buildBackup()], name, {type:'application/json'});
+  // iPhoneなど：共有の画面から「"ファイル"に保存」できる
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title:name}); return; }
+    catch(e){ if(e.name==='AbortError') return; }
+  }
+  // パソコンなど：ふつうにダウンロードする
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+}
+
+// 読み込んだ中身を確かめる。だめなら null
+function parseBackup(text){
+  try{
+    const obj = JSON.parse(text);
+    if(!obj || obj.app!==BACKUP_APP || typeof obj.data!=='object' || !obj.data) return null;
+    const data = {};
+    for(const [k,v] of Object.entries(obj.data)){
+      if(!isBackupKey(k) || typeof v!=='string') continue;
+      JSON.parse(v);  // 中身が壊れていないか
+      data[k] = v;
+    }
+    return data;
+  }catch(e){ return null; }
+}
+
+function applyBackup(data){
+  const old = [];
+  for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(isBackupKey(k)) old.push(k); }
+  old.forEach(k=>localStorage.removeItem(k));
+  Object.entries(data).forEach(([k,v])=>localStorage.setItem(k,v));
+}
+
+function importRecords(input){
+  const file = input.files && input.files[0];
+  input.value = '';
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ()=>{
+    const data = parseBackup(reader.result);
+    if(!data){ alert('このファイルは読めません。「記録を書き出す」で作ったファイルを選んでください。'); return; }
+    const days = Object.keys(data).filter(k=>k.startsWith('dm_meals_')).length;
+    if(!confirm(`今の記録が置き換わります。よろしいですか？\n（読み込む記録：食事記録 ${days}日分）\n※合言葉はそのまま残ります`)) return;
+    applyBackup(data);
+    alert('記録を読み込みました。画面を読み直します。');
+    location.reload();
+  };
+  reader.readAsText(file);
 }
 
 // ===== 初期化 =====
