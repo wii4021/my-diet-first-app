@@ -559,7 +559,7 @@ function esc(s){
 // ===== 写真でカロリー =====
 // 写真は中継サーバーに送り、サーバーがAIに聞いて結果だけ返す（写真はどこにも保存しない）
 // ここにはAPIキーや合言葉を書かない（このページは誰でも見られるため）
-const PHOTO_API_URL = 'https://diet-worker.SUBDOMAIN.workers.dev/calorie';
+const PHOTO_API_URL = 'https://diet-worker.diet-worker.workers.dev/calorie';
 const PHOTO_MAX_SIDE = 1280;  // 送る前に、長い辺をこの大きさまで縮める
 const PHOTO_NOTE = '※AIが写真から推測した目安で、正確な値ではありません。';
 let photoData = null;
